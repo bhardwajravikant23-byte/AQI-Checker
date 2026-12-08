@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Air Quality Index (AQI) Monitoring & Analysis System</title>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Application Stylesheet -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+  <!-- Top Navigation Bar -->
+  <header class="navbar">
+    <div class="nav-container">
+      <div class="brand">
+        <div class="brand-icon">
+          <i class="fa-solid fa-wind"></i>
+        </div>
+        <div class="brand-text">
+          <span class="brand-title">AeroScope AQI</span>
+          <span class="brand-subtitle">Air Quality Monitoring & Analysis</span>
+        </div>
+      </div>
+
+      <!-- Navigation Links -->
+      <nav class="nav-links" id="navLinks">
+        <a href="#dashboard" class="nav-link active" data-section="dashboard"><i class="fa-solid fa-gauge-high"></i> Dashboard</a>
+        <a href="#analysis" class="nav-link" data-section="analysis"><i class="fa-solid fa-chart-line"></i> Trends & Analysis</a>
+        <a href="#history" class="nav-link" data-section="history"><i class="fa-solid fa-clock-rotate-left"></i> History Log</a>
+        <a href="#about" class="nav-link" data-section="about"><i class="fa-solid fa-circle-info"></i> About AQI</a>
+        <a href="#help" class="nav-link" data-section="help"><i class="fa-solid fa-circle-question"></i> Help & Guide</a>
+      </nav>
+
+      <!-- AQI Scale Selector & Actions -->
+      <div class="nav-actions">
+        <div class="scale-toggle" title="Select standard AQI calculation standard">
+          <label for="scaleSelect"><i class="fa-solid fa-sliders"></i> Scale:</label>
+          <select id="scaleSelect" class="scale-dropdown">
+            <option value="indian_cpcb" selected>Indian CPCB (NAQI)</option>
+            <option value="us_epa">US EPA AQI</option>
+            <option value="european_eaqi">European (EAQI)</option>
+          </select>
+        </div>
+        <button id="refreshBtn" class="btn btn-outline" title="Refresh Current Data">
+          <i class="fa-solid fa-rotate"></i>
+          <span>Refresh</span>
+        </button>
+        <a href="/download-zip" class="btn btn-primary" title="Download Complete Project ZIP">
+          <i class="fa-solid fa-download"></i>
+          <span>Download ZIP</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Global Alert / Notification Toast -->
+  <div id="alertContainer" class="alert-container"></div>
+
+  <!-- Main Container -->
+  <main class="main-container">
+
+    <!-- Search & Location Control Bar -->
+    <section class="control-panel card">
+      <div class="search-row">
+        <!-- City Autocomplete Search -->
+        <div class="search-box">
+          <i class="fa-solid fa-magnifying-glass search-icon"></i>
+          <input type="text" id="cityInput" placeholder="Search city (e.g. New Delhi, Mumbai, Bengaluru, London)..." autocomplete="off">
+          <button id="clearSearchBtn" class="clear-btn" style="display:none;" title="Clear search"><i class="fa-solid fa-xmark"></i></button>
+          <!-- Autocomplete Dropdown List -->
+          <div id="autocompleteResults" class="autocomplete-list"></div>
+        </div>
+
+        <button id="searchBtn" class="btn btn-primary">
+          <i class="fa-solid fa-location-dot"></i> Search City
+        </button>
+
+        <button id="coordModalBtn" class="btn btn-secondary" title="Enter manual Latitude & Longitude">
+          <i class="fa-solid fa-crosshairs"></i> Lat / Lon
+        </button>
+
+        <button id="currentLocBtn" class="btn btn-secondary" title="Use Browser Geolocation">
+          <i class="fa-solid fa-location-arrow"></i> My Location
+        </button>
+      </div>
+
+      <!-- Quick Preset Locations (Major Indian & Global Hubs) -->
+      <div class="presets-row">
+        <span class="presets-label"><i class="fa-solid fa-bolt"></i> Popular:</span>
+        <div class="preset-chips">
+          <button class="chip active" data-city="New Delhi">New Delhi</button>
+          <button class="chip" data-city="Mumbai">Mumbai</button>
+          <button class="chip" data-city="Bengaluru">Bengaluru</button>
+          <button class="chip" data-city="Kolkata">Kolkata</button>
+          <button class="chip" data-city="Chennai">Chennai</button>
+          <button class="chip" data-city="Hyderabad">Hyderabad</button>
+          <button class="chip" data-city="London">London</button>
+          <button class="chip" data-city="New York">New York</button>
+          <button class="chip" data-city="Tokyo">Tokyo</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION: Dashboard -->
+    <div id="sectionDashboard" class="page-section active">
+
+      <!-- Location & Status Meta Header -->
+      <div class="meta-header card">
+        <div class="meta-left">
+          <div class="meta-location">
+            <h1 id="locationTitle">New Delhi, India</h1>
+            <span id="coordsBadge" class="badge badge-light"><i class="fa-solid fa-compass"></i> Lat: 28.61, Lon: 77.21</span>
+            <span id="timezoneBadge" class="badge badge-light"><i class="fa-regular fa-clock"></i> Asia/Kolkata</span>
+          </div>
+        </div>
+        <div class="meta-right">
+          <div class="meta-time">
+            <span class="label"><i class="fa-solid fa-calendar-day"></i> Observation Time:</span>
+            <span id="observationTime" class="value">Loading...</span>
+          </div>
+          <div class="meta-time">
+            <span class="label"><i class="fa-solid fa-server"></i> Last Updated:</span>
+            <span id="lastUpdatedTime" class="value">Just now</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Grid: AQI Gauge + Summary + Health Advice -->
+      <div class="dashboard-grid">
+
+        <!-- 1. Primary AQI Metric & Circular Gauge Card -->
+        <div class="card gauge-card">
+          <div class="card-header">
+            <h3><i class="fa-solid fa-gauge"></i> Air Quality Index</h3>
+            <span id="activeScaleBadge" class="badge badge-info">Indian CPCB (NAQI)</span>
+          </div>
+
+          <div class="gauge-wrapper">
+            <!-- SVG Semi-Circular Gauge -->
+            <svg class="gauge-svg" viewBox="0 0 200 120">
+              <!-- Background Arc -->
+              <path class="gauge-track" d="M 20 105 A 80 80 0 0 1 180 105" fill="none" stroke="#e2e8f0" stroke-width="16" stroke-linecap="round"/>
+              <!-- Colored Progress Arc -->
+              <path id="gaugeProgress" class="gauge-fill" d="M 20 105 A 80 80 0 0 1 180 105" fill="none" stroke="#10b981" stroke-width="16" stroke-linecap="round" stroke-dasharray="251.3" stroke-dashoffset="251.3"/>
+            </svg>
+
+            <!-- Centered Gauge Value & Category -->
+            <div class="gauge-content">
+              <span id="aqiNumber" class="gauge-value">--</span>
+              <span id="aqiCategoryBadge" class="aqi-badge">Evaluating...</span>
+            </div>
+          </div>
+
+          <!-- Color Scale Bar Indicator -->
+          <div class="aqi-scale-bar-container">
+            <div class="aqi-scale-bar">
+              <div class="scale-segment seg-good" title="Good (0-50)"></div>
+              <div class="scale-segment seg-satisfactory" title="Satisfactory (51-100)"></div>
+              <div class="scale-segment seg-moderate" title="Moderate (101-200)"></div>
+              <div class="scale-segment seg-poor" title="Poor (201-300)"></div>
+              <div class="scale-segment seg-very-poor" title="Very Poor (301-400)"></div>
+              <div class="scale-segment seg-severe" title="Severe (401-500)"></div>
+            </div>
+            <div class="scale-ticks">
+              <span>0</span>
+              <span>50</span>
+              <span>100</span>
+              <span>200</span>
+              <span>300</span>
+              <span>400</span>
+              <span>500</span>
+            </div>
+          </div>
+
+          <!-- Dominant Pollutant Card Footer -->
+          <div class="dominant-pollutant-box">
+            <div class="dominant-icon">
+              <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <div class="dominant-text">
+              <span class="dominant-label">Primary Contributing Pollutant</span>
+              <span id="dominantPollutantName" class="dominant-value">PM2.5 (Sub-Index: --)</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Health Recommendations Card -->
+        <div class="card health-card">
+          <div class="card-header">
+            <h3><i class="fa-solid fa-heart-pulse"></i> Health Recommendations</h3>
+            <span class="badge badge-warning" id="healthImpactSummary">Advisory</span>
+          </div>
+
+          <p id="healthImpactText" class="health-impact-lead">
+            Evaluating air quality impact for this location...
+          </p>
+
+          <div class="recommendations-list">
+            <div class="rec-item">
+              <div class="rec-icon rec-general"><i class="fa-solid fa-users"></i></div>
+              <div class="rec-content">
+                <strong>General Public:</strong>
+                <p id="recGeneral">Normal outdoor activities are recommended.</p>
+              </div>
+            </div>
+
+            <div class="rec-item">
+              <div class="rec-icon rec-sensitive"><i class="fa-solid fa-person-breastfeeding"></i></div>
+              <div class="rec-content">
+                <strong>Sensitive Groups (Children, Elderly, Asthmatics):</strong>
+                <p id="recSensitive">No special restrictions required.</p>
+              </div>
+            </div>
+
+            <div class="rec-item">
+              <div class="rec-icon rec-exercise"><i class="fa-solid fa-person-running"></i></div>
+              <div class="rec-content">
+                <strong>Outdoor Sports & Exercise:</strong>
+                <p id="recExercise">Ideal conditions for cycling and workouts.</p>
+              </div>
+            </div>
+
+            <div class="rec-item">
+              <div class="rec-icon rec-action"><i class="fa-solid fa-shield-halved"></i></div>
+              <div class="rec-content">
+                <strong>Protective Action & Ventilation:</strong>
+                <p id="recAction">Keep windows open for natural ventilation.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Official Medical Disclaimer Notice -->
+          <div class="disclaimer-note">
+            <i class="fa-solid fa-circle-exclamation"></i>
+            <span><strong>Medical Disclaimer:</strong> Air quality indicators and recommendations are strictly informational and do not replace official emergency medical advice, municipal smog advisories, or CPCB notifications.</span>
+          </div>
+        </div>
+
+        <!-- 3. Multi-Scale Comparison Card -->
+        <div class="card comparison-scales-card">
+          <div class="card-header">
+            <h3><i class="fa-solid fa-scale-balanced"></i> International Scales Comparison</h3>
+          </div>
+          <p class="section-desc">Comparing the exact same ambient air under three standardized indices:</p>
+
+          <div class="scales-comparison-grid">
+            <!-- Indian NAQI -->
+            <div class="scale-box" id="scaleBoxCPCB">
+              <div class="scale-box-header">
+                <span class="scale-flag"><i class="fa-solid fa-flag"></i> India (CPCB)</span>
+                <span class="scale-pill badge-primary" id="scalePillCPCB">Active</span>
+              </div>
+              <div class="scale-box-body">
+                <span class="scale-val" id="scaleValCPCB">--</span>
+                <span class="scale-cat" id="scaleCatCPCB">--</span>
+              </div>
+              <div class="scale-box-footer">
+                <small>Piecewise linear interpolation on 6 pollutants</small>
+              </div>
+            </div>
+
+            <!-- US EPA AQI -->
+            <div class="scale-box" id="scaleBoxUS">
+              <div class="scale-box-header">
+                <span class="scale-flag"><i class="fa-solid fa-flag-usa"></i> US EPA AQI</span>
+                <span class="scale-pill badge-secondary" id="scalePillUS">Official API</span>
+              </div>
+              <div class="scale-box-body">
+                <span class="scale-val" id="scaleValUS">--</span>
+                <span class="scale-cat" id="scaleCatUS">--</span>
+              </div>
+              <div class="scale-box-footer">
+                <small>US Clean Air Act 0–500 standard</small>
+              </div>
+            </div>
+
+            <!-- European EAQI -->
+            <div class="scale-box" id="scaleBoxEU">
+              <div class="scale-box-header">
+                <span class="scale-flag"><i class="fa-solid fa-earth-europe"></i> European (EAQI)</span>
+                <span class="scale-pill badge-secondary" id="scalePillEU">Official API</span>
+              </div>
+              <div class="scale-box-body">
+                <span class="scale-val" id="scaleValEU">--</span>
+                <span class="scale-cat" id="scaleCatEU">--</span>
+              </div>
+              <div class="scale-box-footer">
+                <small>European Environment Agency index (0–100+)</small>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Individual Pollutants Breakdown Cards -->
+      <section class="pollutants-section">
+        <div class="section-header">
+          <div>
+            <h2><i class="fa-solid fa-smog"></i> Key Air Pollutants</h2>
+            <p class="section-desc">Real-time concentrations measured against official 24-hour National Ambient Air Quality Standards (NAAQS).</p>
+          </div>
+        </div>
+
+        <div class="pollutant-cards-grid" id="pollutantsGrid">
+          <!-- Dynamically populated by app.js: PM2.5, PM10, NO2, SO2, CO, O3 -->
+          <div class="pollutant-card skeleton"></div>
+          <div class="pollutant-card skeleton"></div>
+          <div class="pollutant-card skeleton"></div>
+          <div class="pollutant-card skeleton"></div>
+          <div class="pollutant-card skeleton"></div>
+          <div class="pollutant-card skeleton"></div>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- SECTION: Trends & Analysis -->
+    <div id="sectionAnalysis" class="page-section">
+
+      <div class="section-header">
+        <div>
+          <h2><i class="fa-solid fa-chart-line"></i> In-Depth Pollution Analysis & Forecasting</h2>
+          <p class="section-desc">Interactive hourly time-series data demonstrating past measurements and atmospheric model forecasts.</p>
+        </div>
+        <div class="time-range-controls">
+          <button class="time-btn active" data-hours="24">Last 24 Hours</button>
+          <button class="time-btn" data-hours="48">48 Hours</button>
+          <button class="time-btn" data-hours="72">Full Horizon (Past + Forecast)</button>
+        </div>
+      </div>
+
+      <!-- Chart 1: AQI Timeline with Observation vs Forecast Demarcation -->
+      <div class="card chart-card">
+        <div class="chart-header">
+          <div>
+            <h3><i class="fa-solid fa-chart-area"></i> AQI Temporal Trend (Historical Observations vs Forecast)</h3>
+            <span class="chart-subtitle">Clear boundary shows where recorded observations transition into atmospheric model projections</span>
+          </div>
+          <div class="chart-legend-badge">
+            <span class="dot dot-obs"></span> Past Observations
+            <span class="dot dot-fore"></span> Forecast Model
+          </div>
+        </div>
+        <div class="chart-canvas-wrapper">
+          <canvas id="aqiTrendChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Chart 2: Hourly Pollutant Breakdown -->
+      <div class="card chart-card">
+        <div class="chart-header">
+          <div>
+            <h3><i class="fa-solid fa-chart-column"></i> Multi-Pollutant Hourly Dynamics</h3>
+            <span class="chart-subtitle">Explore individual pollutant variations across morning traffic peaks, afternoon sunlight, and night inversions</span>
+          </div>
+          <div class="pollutant-checkbox-row" id="pollutantToggleRow">
+            <label><input type="checkbox" data-series="pm2_5" checked> <span class="badge-color" style="background:#ef4444;"></span> PM2.5</label>
+            <label><input type="checkbox" data-series="pm10" checked> <span class="badge-color" style="background:#f97316;"></span> PM10</label>
+            <label><input type="checkbox" data-series="nitrogen_dioxide" checked> <span class="badge-color" style="background:#3b82f6;"></span> NO₂</label>
+            <label><input type="checkbox" data-series="ozone"> <span class="badge-color" style="background:#8b5cf6;"></span> O₃</label>
+            <label><input type="checkbox" data-series="sulphur_dioxide"> <span class="badge-color" style="background:#10b981;"></span> SO₂</label>
+            <label><input type="checkbox" data-series="carbon_monoxide"> <span class="badge-color" style="background:#64748b;"></span> CO</label>
+          </div>
+        </div>
+        <div class="chart-canvas-wrapper">
+          <canvas id="pollutantsTrendChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Chart 3: Pollutant Level vs Standard Threshold Bar Chart -->
+      <div class="card chart-card">
+        <div class="chart-header">
+          <div>
+            <h3><i class="fa-solid fa-chart-bar"></i> Current Concentrations vs CPCB National Safe Standards</h3>
+            <span class="chart-subtitle">Displays % of allowable 24-hour safe limits defined by Central Pollution Control Board (CPCB)</span>
+          </div>
+        </div>
+        <div class="chart-canvas-wrapper">
+          <canvas id="standardsBarChart"></canvas>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- SECTION: History Log -->
+    <div id="sectionHistory" class="page-section">
+      <div class="section-header">
+        <div>
+          <h2><i class="fa-solid fa-clock-rotate-left"></i> SQLite Search & Monitoring History</h2>
+          <p class="section-desc">Audited record of recent queries stored persistently in the backend database.</p>
+        </div>
+        <div>
+          <button id="clearHistoryBtn" class="btn btn-outline-danger">
+            <i class="fa-solid fa-trash-can"></i> Clear History
+          </button>
+        </div>
+      </div>
+
+      <div class="card table-card">
+        <div class="table-responsive">
+          <table class="data-table" id="historyTable">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Location</th>
+                <th>Coordinates</th>
+                <th>Indian AQI</th>
+                <th>Category</th>
+                <th>Primary Driver</th>
+                <th>PM2.5</th>
+                <th>PM10</th>
+                <th>Query Timestamp</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody">
+              <tr>
+                <td colspan="10" class="text-center">Loading database history...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- SECTION: About AQI -->
+    <div id="sectionAbout" class="page-section">
+      <div class="section-header">
+        <div>
+          <h2><i class="fa-solid fa-circle-info"></i> About Air Quality Index & Major Pollutants</h2>
+          <p class="section-desc">Scientific background, mathematical formulation, and health impacts explained for academic presentation.</p>
+        </div>
+      </div>
+
+      <div class="about-grid">
+        <!-- What is AQI -->
+        <div class="card">
+          <div class="card-header">
+            <h3><i class="fa-solid fa-book-open"></i> What is the Air Quality Index (AQI)?</h3>
+          </div>
+          <div class="about-content">
+            <p>
+              The <strong>Air Quality Index (AQI)</strong> is an environmental communication tool used by government agencies to transform complex, multi-parameter air pollution measurements into a single, intuitive number between 0 and 500.
+            </p>
+            <p>
+              It informs the public about the quality of the ambient air they breathe, the associated health hazards, and precautionary steps required to protect vulnerable groups like asthmatics, cardiac patients, children, and the elderly.
+            </p>
+            <div class="formula-box">
+              <h4>CPCB Piecewise Linear Interpolation Formula:</h4>
+              <p>For each pollutant \(p\), sub-index \(I_p\) is calculated using its concentration \(C_p\):</p>
+              <code>I_p = [ (I_hi - I_lo) / (B_hi - B_lo) ] × (C_p - B_lo) + I_lo</code>
+              <p style="margin-top: 8px;">
+                Where \(B_{hi}\) and \(B_{lo}\) are concentration breakpoints, and \(I_{hi}\) and \(I_{lo}\) are index breakpoints. The overall AQI is taken as:
+              </p>
+              <code>Overall AQI = max(I_PM2.5, I_PM10, I_NO2, I_SO2, I_CO, I_O3)</code>
+            </div>
+          </div>
+        </div>
+
+        <!-- CPCB Standard Table -->
+        <div class="card">
+          <div class="card-header">
+            <h3><i class="fa-solid fa-table"></i> Indian National AQI Categories (CPCB)</h3>
+          </div>
+          <div class="table-responsive">
+            <table class="reference-table">
+              <thead>
+                <tr>
+                  <th>AQI Range</th>
+                  <th>Category</th>
+                  <th>Color Indicator</th>
+                  <th>General Health Impact</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>0 – 50</strong></td>
+                  <td><span class="badge badge-good">Good</span></td>
+                  <td><span class="color-dot" style="background:#10b981;"></span> Green</td>
+                  <td>Minimal impact; air quality is satisfactory.</td>
+                </tr>
+                <tr>
+                  <td><strong>51 – 100</strong></td>
+                  <td><span class="badge badge-satisfactory">Satisfactory</span></td>
+                  <td><span class="color-dot" style="background:#84cc16;"></span> Light Green</td>
+                  <td>Minor breathing discomfort to sensitive individuals.</td>
+                </tr>
+                <tr>
+                  <td><strong>101 – 200</strong></td>
+                  <td><span class="badge badge-moderate">Moderate</span></td>
+                  <td><span class="color-dot" style="background:#f59e0b;"></span> Amber / Yellow</td>
+                  <td>Breathing discomfort to people with asthma and heart disease.</td>
+                </tr>
+                <tr>
+                  <td><strong>201 – 300</strong></td>
+                  <td><span class="badge badge-poor">Poor</span></td>
+                  <td><span class="color-dot" style="background:#f97316;"></span> Orange</td>
+                  <td>Breathing discomfort to most people upon prolonged exposure.</td>
+                </tr>
+                <tr>
+                  <td><strong>301 – 400</strong></td>
+                  <td><span class="badge badge-very-poor">Very Poor</span></td>
+                  <td><span class="color-dot" style="background:#ef4444;"></span> Red</td>
+                  <td>Respiratory illness on prolonged exposure; severe effect on lung patients.</td>
+                </tr>
+                <tr>
+                  <td><strong>401 – 500</strong></td>
+                  <td><span class="badge badge-severe">Severe</span></td>
+                  <td><span class="color-dot" style="background:#7f1d1d;"></span> Deep Maroon</td>
+                  <td>Affects healthy people; emergency health impact on vulnerable groups.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pollutants Reference Cards Grid -->
+      <div class="card" style="margin-top: 24px;">
+        <div class="card-header">
+          <h3><i class="fa-solid fa-flask-vial"></i> 6 Major Criteria Air Pollutants Breakdown</h3>
+        </div>
+        <div class="pollutant-info-grid">
+          <div class="info-card">
+            <h4><i class="fa-solid fa-circle-dot" style="color:#ef4444;"></i> PM2.5 (Fine Particulates)</h4>
+            <p><strong>Diameter:</strong> &le; 2.5 micrometers (30x thinner than human hair).</p>
+            <p><strong>Sources:</strong> Diesel exhausts, coal thermal plants, stubble/wood burning, industrial emissions.</p>
+            <p><strong>Health Hazards:</strong> Penetrates deep into the alveolar sacs of lungs and enters the bloodstream, triggering heart attacks, lung cancer, and asthma attacks.</p>
+            <span class="safe-badge">CPCB 24h Standard: 60 µg/m³</span>
+          </div>
+
+          <div class="info-card">
+            <h4><i class="fa-solid fa-circle-dot" style="color:#f97316;"></i> PM10 (Coarse Particulates)</h4>
+            <p><strong>Diameter:</strong> &le; 10 micrometers.</p>
+            <p><strong>Sources:</strong> Road dust resuspension, construction debris, stone crushing, soil erosion.</p>
+            <p><strong>Health Hazards:</strong> Irritates nasal membranes, upper airway passage, causing chronic bronchitis and coughing.</p>
+            <span class="safe-badge">CPCB 24h Standard: 100 µg/m³</span>
+          </div>
+
+          <div class="info-card">
+            <h4><i class="fa-solid fa-circle-dot" style="color:#3b82f6;"></i> NO₂ (Nitrogen Dioxide)</h4>
+            <p><strong>Type:</strong> Highly reactive gas with pungent odor.</p>
+            <p><strong>Sources:</strong> High-temperature vehicle combustion engines, power generation plants.</p>
+            <p><strong>Health Hazards:</strong> Inflammation of airways, increases susceptibility to respiratory infections, contributes to acid rain and ground-level ozone.</p>
+            <span class="safe-badge">CPCB 24h Standard: 80 µg/m³</span>
+          </div>
+
+          <div class="info-card">
+            <h4><i class="fa-solid fa-circle-dot" style="color:#10b981;"></i> SO₂ (Sulphur Dioxide)</h4>
+            <p><strong>Type:</strong> Toxic gas formed from sulphur-rich fuels.</p>
+            <p><strong>Sources:</strong> Thermal power plants burning high-sulphur coal, oil refineries, metal smelting.</p>
+            <p><strong>Health Hazards:</strong> Causes bronchospasm, throat irritation, exacerbates pre-existing cardiovascular conditions.</p>
+            <span class="safe-badge">CPCB 24h Standard: 80 µg/m³</span>
+          </div>
+
+          <div class="info-card">
+            <h4><i class="fa-solid fa-circle-dot" style="color:#64748b;"></i> CO (Carbon Monoxide)</h4>
+            <p><strong>Type:</strong> Odorless, colorless, toxic gas.</p>
+            <p><strong>Sources:</strong> Incomplete combustion in petrol/diesel engines, faulty furnaces, biomass cookstoves.</p>
+            <p><strong>Health Hazards:</strong> Binds with hemoglobin to form carboxyhemoglobin, severely reducing oxygen delivery to vital organs.</p>
+            <span class="safe-badge">CPCB 8h Standard: 2 mg/m³</span>
+          </div>
+
+          <div class="info-card">
+            <h4><i class="fa-solid fa-circle-dot" style="color:#8b5cf6;"></i> O₃ (Ground-Level Ozone)</h4>
+            <p><strong>Type:</strong> Secondary photochemical oxidant.</p>
+            <p><strong>Sources:</strong> Formed when NOx and Volatile Organic Compounds (VOCs) react under intense sunlight.</p>
+            <p><strong>Health Hazards:</strong> Causes chest pain, throat irritation, reduces vital lung capacity; dangerous in summer afternoons.</p>
+            <span class="safe-badge">CPCB 8h Standard: 100 µg/m³</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SECTION: Help & Guide -->
+    <div id="sectionHelp" class="page-section">
+      <div class="section-header">
+        <div>
+          <h2><i class="fa-solid fa-circle-question"></i> Help, User Guide & Presentation FAQ</h2>
+          <p class="section-desc">Instructions for operating the application and key talking points for project viva presentation.</p>
+        </div>
+      </div>
+
+      <div class="about-grid">
+        <div class="card">
+          <div class="card-header">
+            <h3><i class="fa-solid fa-compass"></i> How to Operate the System</h3>
+          </div>
+          <div class="about-content">
+            <ol class="guide-steps">
+              <li><strong>Search by City:</strong> Type any Indian or global city name in the search bar. Real-time autocomplete suggestions appear automatically. Select your target city and click <em>Search City</em>.</li>
+              <li><strong>Enter Coordinates:</strong> Click the <em>Lat / Lon</em> button to input precise geographic decimal coordinates (e.g., Lat: 28.6139, Lon: 77.2090).</li>
+              <li><strong>Toggle AQI Standards:</strong> Use the top right <em>Scale</em> selector to toggle between Indian CPCB, US EPA, and European EAQI algorithms.</li>
+              <li><strong>Review Dominant Pollutant:</strong> Check the warning card under the gauge to identify which pollutant triggered the worst sub-index.</li>
+              <li><strong>Analyze Forecasting:</strong> Switch to the <em>Trends & Analysis</em> tab to examine the 72-hour timeline separating verified past observations from predictive forecast models.</li>
+              <li><strong>Audit Database:</strong> Check the <em>History Log</em> tab to inspect persistent SQLite records stored for all requested locations.</li>
+            </ol>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3><i class="fa-solid fa-graduation-cap"></i> B.Tech Viva & Presentation Questions</h3>
+          </div>
+          <div class="about-content faq-list">
+            <details class="faq-item" open>
+              <summary><strong>Q: Why does Indian CPCB AQI differ from US EPA AQI?</strong></summary>
+              <p>Because the two regulatory bodies use different health threshold breakpoints and reference exposure times. For example, CPCB evaluates PM2.5 up to 60 µg/m³ as satisfactory, whereas US EPA requires PM2.5 to be under 12.0 µg/m³ to qualify as Good. Our system eliminates confusion by providing both scales side-by-side.</p>
+            </details>
+
+            <details class="faq-item">
+              <summary><strong>Q: How are observation hours separated from forecast hours?</strong></summary>
+              <p>The Open-Meteo Air Quality API provides a timestamped dataset. Our Flask backend compares the record timestamp with the latest observation time. Records prior to or equal to current time are flagged as <em>Verified Past Observations</em>, while future timestamps are demarcated as <em>Atmospheric Model Projections</em>.</p>
+            </details>
+
+            <details class="faq-item">
+              <summary><strong>Q: What is the dominant pollutant concept?</strong></summary>
+              <p>According to CPCB methodology, individual sub-indices are calculated for every criteria pollutant. The overall AQI is equal to the <em>maximum</em> among all individual sub-indices. The pollutant producing that maximum is designated as the dominant pollutant.</p>
+            </details>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Modal: Custom Coordinates Dialog -->
+  <div id="coordModal" class="modal-backdrop">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-crosshairs"></i> Enter Custom Coordinates</h3>
+        <button id="closeCoordModal" class="close-modal-btn"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">Specify any decimal latitude (-90 to 90) and longitude (-180 to 180) to inspect ambient air quality.</p>
+        <div class="input-group">
+          <label for="inputLat"><i class="fa-solid fa-arrows-up-down"></i> Latitude:</label>
+          <input type="number" id="inputLat" step="0.0001" min="-90" max="90" placeholder="e.g. 28.6139">
+        </div>
+        <div class="input-group">
+          <label for="inputLon"><i class="fa-solid fa-arrows-left-right"></i> Longitude:</label>
+          <input type="number" id="inputLon" step="0.0001" min="-180" max="180" placeholder="e.g. 77.2090">
+        </div>
+        <div class="modal-presets">
+          <small>Preset samples: </small>
+          <a href="#" class="coord-sample" data-lat="28.6139" data-lon="77.2090">Delhi</a>,
+          <a href="#" class="coord-sample" data-lat="19.0760" data-lon="72.8777">Mumbai</a>,
+          <a href="#" class="coord-sample" data-lat="51.5074" data-lon="-0.1278">London</a>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="cancelCoordBtn" class="btn btn-secondary">Cancel</button>
+        <button id="submitCoordBtn" class="btn btn-primary"><i class="fa-solid fa-check"></i> Query Air Quality</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Footer with API Attribution & Academic Notes -->
+  <footer class="app-footer">
+    <div class="footer-container">
+      <div class="footer-col">
+        <h4><i class="fa-solid fa-wind"></i> AeroScope AQI System</h4>
+        <p>A comprehensive academic full-stack air quality index monitoring and analysis system implementing CPCB National Ambient Air Quality standards and Open-Meteo atmospheric models.</p>
+      </div>
+
+      <div class="footer-col">
+        <h4><i class="fa-solid fa-database"></i> Data Attribution</h4>
+        <p><strong>Primary API:</strong> <a href="https://open-meteo.com/en/docs/air-quality-api" target="_blank" rel="noopener">Open-Meteo Air Quality API</a></p>
+        <p><strong>Models:</strong> Copernicus Atmosphere Monitoring Service (CAMS) & ECMWF</p>
+        <p><strong>Database:</strong> SQLite Local Data Store</p>
+      </div>
+
+      <div class="footer-col">
+        <h4><i class="fa-solid fa-shield-heart"></i> Advisory Notice</h4>
+        <p>This system is designed for educational, research, and general awareness purposes. Official health advisories, emergency alerts, and statutory closures are issued solely by municipal pollution control boards.</p>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>Built with Python (Flask), Vanilla JavaScript, Chart.js, and SQLite.</span>
+      <span id="footerServerTime">Server Time: Syncing...</span>
+    </div>
+  </footer>
+
+  <!-- Application Logic -->
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
